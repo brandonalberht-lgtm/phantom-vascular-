@@ -1,7 +1,7 @@
 
 <div align="center">
 
-# MAGNETIC VASCULAR PHANTOM
+# PHANTOM VASCULAR MAGNETICO
 
 ### Simulación tridimensional de catéteres endovasculares mediante actuación magnética
 
@@ -21,9 +21,7 @@
 |:---|:---|
 | **Estudiante** | María Alessandra Zevallos Rocano |
 | **Curso** | Electricidad y Magnetismo |
-| **Escuela Profesional** | Física |
-| **Facultad** | Ciencias Físicas |
-| **Universidad** | Universidad Nacional Mayor de San Marcos |
+| **Código** | 23130099 |
 | **Semestre académico** | 2026-II |
 
 **Lima, Perú — 2026**
