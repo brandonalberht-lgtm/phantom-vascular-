@@ -536,9 +536,9 @@ no límites térmicos seguros previamente establecidos.
 
 ---
 
-## 8. Campo magnético de un solenoide finito
+## 8. Campo magnético de las bobinas de Helmholtz
 
-El proyecto considera adicionalmente un solenoide
+El proyecto considera adicionalmente unas bobinas de Helmholtz
 experimental de aproximadamente 2000 espiras.
 
 Para un solenoide de longitud L, radio R y N espiras,
