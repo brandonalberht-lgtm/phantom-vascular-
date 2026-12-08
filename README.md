@@ -1,20 +1,44 @@
 
-# Magnetic Vascular Phantom
+<div align="center">
+
+# MAGNETIC VASCULAR PHANTOM
 
 ### Simulación tridimensional de catéteres endovasculares mediante actuación magnética
 
-**Universidad Nacional Mayor de San Marcos**  
-**Facultad de Ciencias Físicas**  
+**UNIVERSIDAD NACIONAL MAYOR DE SAN MARCOS**
+
+*Decana de América*
+
+**Facultad de Ciencias Físicas**
+
+**Escuela Profesional de Física**
+
+---
+
+### PROYECTO FINAL
+
+| Información académica | Detalle |
+|:---|:---|
+| **Estudiante** | María Alessandra Zevallos Rocano |
+| **Curso** | Electricidad y Magnetismo |
+| **Escuela Profesional** | Física |
+| **Facultad** | Ciencias Físicas |
+| **Universidad** | Universidad Nacional Mayor de San Marcos |
+| **Semestre académico** | 2026-II |
+
 **Lima, Perú — 2026**
+
+---
 
 ![Physics](https://img.shields.io/badge/Physics-Electromagnetism-24577A)
 ![Python](https://img.shields.io/badge/Python-Scientific_Computing-3776AB)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Numerical_Modeling-F7DF1E)
 ![Three.js](https://img.shields.io/badge/Three.js-3D_Visualization-333333)
 ![WebGL](https://img.shields.io/badge/WebGL-3D_Rendering-990000)
-![Status](https://img.shields.io/badge/Status-In_Development-orange)
 
----
+*Electromagnetismo clásico · Acoplamiento magnetomecánico · Física computacional · Visualización científica 3D*
+
+</div>
 
 ## Resumen
 
@@ -2643,26 +2667,37 @@ Los resultados obtenidos no constituyen una validación clínica ni garantizan l
 
 ---
 
-## 26. Institución
+## 26. Autoría e institución
 
-**Universidad Nacional Mayor de San Marcos**
+### Estudiante
 
-**Facultad de Ciencias Físicas**
+**María Alessandra Zevallos Rocano**
 
-Lima, Perú — 2026.
+### Información académica
 
-Proyecto académico de investigación en física computacional, electromagnetismo aplicado, dinámica de fluidos y modelado magnetomecánico.
+- **Curso:** Electricidad y Magnetismo.
+- **Trabajo:** Proyecto final.
+- **Escuela Profesional:** Física.
+- **Facultad:** Ciencias Físicas.
+- **Universidad:** Universidad Nacional Mayor de San Marcos.
+- **Semestre académico:** 2026-II.
+
+El presente proyecto se desarrolla como parte de las actividades académicas del curso de Electricidad y Magnetismo, integrando los fundamentos teóricos del electromagnetismo clásico con métodos computacionales y experimentales para el estudio de sistemas de actuación magnética.
 
 ---
 
 <div align="center">
 
-**MAGNETIC VASCULAR PHANTOM**
+### MAGNETIC VASCULAR PHANTOM
 
 *Del campo electromagnético al movimiento mecánico controlado.*
 
-Física computacional | Electromagnetismo | Simulación tridimensional
+**María Alessandra Zevallos Rocano**
 
-**UNMSM — Facultad de Ciencias Físicas**
+**Universidad Nacional Mayor de San Marcos**
+
+**Facultad de Ciencias Físicas — Escuela Profesional de Física**
+
+**Lima, Perú — 2026**
 
 </div>
