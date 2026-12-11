@@ -349,6 +349,16 @@ footer {
 
         <summary>04 · Movimiento del catéter</summary>
 
+        <button id="bifurcationToggle" aria-pressed="false">Agregar bifurcación</button>
+        <div id="branchControls" hidden>
+          <div class="control"><label for="branchAngle">Ángulo asintótico de cada rama <output id="branchAngleOut">30°</output></label>
+          <input id="branchAngle" type="range" min="15" max="45" step="5" value="30"></div>
+          <label for="branchChoice">Trayectoria de referencia</label>
+          <select id="branchChoice"><option value="1">Rama +Z</option><option value="-1">Rama −Z</option></select>
+          <button id="branchByTorque">Elegir rama según torque en la unión</button>
+          <p id="branchInfo" class="note" aria-live="polite"></p>
+          <p class="note">Selección idealizada; avance impuesto, sin contacto con paredes ni navegación autónoma.</p>
+        </div>
         <div id="motionControls"></div>
 
         <button id="auto">
@@ -400,7 +410,7 @@ footer {
             🟠 Bobinados de cobre<br>
             🔴 Fluido y trazadores<br>
             ⚪ Catéter flexible<br>
-            🟢 Campo magnético externo<br><br>
+            🟢 Campo magnético externo<br>🟣 Torque magnético local<br><br>
 
             Arrastrar: rotar cámara<br>
             Rueda: acercar / alejar<br>
@@ -537,6 +547,8 @@ let pumpOn = true;
 let lastResults = {};
 
 let magneticDirty = true;
+let bifurcationEnabled=false, branchSign=1, branchAngle=30;
+let branchMessage="";
 
 
 // ======================================================
@@ -1090,11 +1102,11 @@ const returnPath =
 
     ]);
 
-tube(straight,1.10,tubeMaterial);
+const straightWall = tube(straight,1.10,tubeMaterial);
 
 tube(suction,1.10,tubeMaterial);
 
-tube(returnPath,1.10,tubeMaterial);
+const returnWall = tube(returnPath,1.10,tubeMaterial);
 
 tube(
 
@@ -1112,13 +1124,13 @@ tube(
 
 );
 
-tube(straight,0.97,fluidMaterial);
+const straightFluid = tube(straight,0.97,fluidMaterial);
 
 tube(suction,0.97,fluidMaterial);
 
-tube(returnPath,0.97,fluidMaterial);
+const returnFluid = tube(returnPath,0.97,fluidMaterial);
 
-makeLabel(
+const straightLabel = makeLabel(
 
     "PHANTOM RECTO · 60 cm · Ø 2 cm",
 
@@ -1139,6 +1151,73 @@ flowPath.add(straight);
 flowPath.add(returnPath);
 
 const totalLength = flowPath.getLength();
+
+// Geometría vascular opcional: bifurcación simétrica en XZ.
+// Unidades de la escena: cm. Unión en x=0.
+const branchMeshes=[];
+let branchLoops=[];
+const BRANCH_SMOOTH=10;
+function routeZ(x,sign=branchSign){
+    return x<=0?0:sign*Math.tan(branchAngle*Math.PI/180)*
+        (x-BRANCH_SMOOTH*(1-Math.exp(-x/BRANCH_SMOOTH)));
+}
+function routeSlope(x,sign=branchSign){
+    return x<=0?0:sign*Math.tan(branchAngle*Math.PI/180)*
+        (1-Math.exp(-x/BRANCH_SMOOTH));
+}
+function routePoint(x){
+    return V(x,AXIS_HEIGHT,bifurcationEnabled?routeZ(x):0);
+}
+function routeTangent(x){
+    return V(1,0,bifurcationEnabled?routeSlope(x):0).normalize();
+}
+class DaughterCurve extends THREE.Curve {
+    constructor(sign){super();this.sign=sign;}
+    getPoint(t,target=new THREE.Vector3()){
+        const x=30*t;
+        return target.set(x,AXIS_HEIGHT,routeZ(x,this.sign));
+    }
+}
+const branchLabel=makeLabel("BIFURCACIÓN SIMÉTRICA · MODELO IDEAL",V(14,AXIS_HEIGHT+6,0),32);
+branchLabel.visible=false;
+function rebuildBranches(){
+    for(const mesh of branchMeshes){scene.remove(mesh);mesh.geometry.dispose();}
+    branchMeshes.length=0;
+    branchLoops=[];
+    if(!bifurcationEnabled)return;
+    const trunk=new THREE.LineCurve3(V(-30,AXIS_HEIGHT,0),V(0,AXIS_HEIGHT,0));
+    const commonReturn=new THREE.CatmullRomCurve3([
+        V(40,AXIS_HEIGHT,0),V(44,8,-8),V(40,4,-22),V(-28,4,-22),V(-42,4,-14)
+    ]);
+    function addVessel(curve){
+        branchMeshes.push(tube(curve,1.10,tubeMaterial,100),tube(curve,.97,fluidMaterial,100));
+    }
+    addVessel(trunk);addVessel(commonReturn);
+    for(const sign of [1,-1]){
+        const daughter=new DaughterCurve(sign);
+        const outlet=new THREE.CatmullRomCurve3([
+            V(30,AXIS_HEIGHT,routeZ(30,sign)),V(36,AXIS_HEIGHT,routeZ(30,sign)*.65),
+            V(40,AXIS_HEIGHT,0)
+        ]);
+        addVessel(daughter);addVessel(outlet);
+        const path=new THREE.CurvePath();
+        for(const part of [suction,pumpConnection,trunk,daughter,outlet,commonReturn])path.add(part);
+        const splitStart=suction.getLength()+pumpConnection.getLength()+trunk.getLength();
+        branchLoops.push({path,length:path.getLength(),splitStart,
+            splitEnd:splitStart+daughter.getLength()+outlet.getLength()});
+    }
+    for(const p of particles)p.branchDistance=undefined;
+}
+function setBifurcation(enabled){
+    bifurcationEnabled=enabled;
+    for(const mesh of [straightWall,straightFluid,returnWall,returnFluid,straightLabel])mesh.visible=!enabled;
+    branchLabel.visible=enabled;
+    $("branchControls").hidden=!enabled;
+    $("bifurcationToggle").textContent=enabled?"Quitar bifurcación":"Agregar bifurcación";
+    $("bifurcationToggle").setAttribute("aria-pressed",String(enabled));
+    visualDelta=0;branchMessage="";
+    rebuildBranches();
+}
 
 
 // ======================================================
@@ -1336,7 +1415,8 @@ function coilFieldAtX(
     R,
     L,
     center,
-    N
+    N,
+    zObservation=0
 ) {
 
     const axialSamples =
@@ -1384,7 +1464,7 @@ function coilFieldAtX(
 
             const ry = -yp;
 
-            const rz = -zp;
+            const rz = zObservation-zp;
 
             // Elemento diferencial de longitud.
 
@@ -1548,7 +1628,7 @@ function interpolateField(table,x) {
 
 }
 
-function fieldAt(x) {
+function fieldAt(x,z=0) {
 
     if(!$("fieldOn").checked) {
 
@@ -1556,6 +1636,17 @@ function fieldAt(x) {
 
     }
 
+    // Campo fuera del eje recto: Biot–Savart en la coordenada XZ local.
+    if(Math.abs(z)>1e-9){
+        const R=val("radius")/100,L=val("length")/100;
+        const center=(L+val("gap")/100)/2,xp=x/100,zp=z/100;
+        if([-center,center].some(c=>Math.abs(Math.abs(xp)-R)<.001&&Math.abs(zp-c)<L/2+.001))
+            return V(NaN,NaN,NaN);
+        const a=coilFieldAtX(xp,R,L,-center,val("n1"),zp);
+        const b=coilFieldAtX(xp,R,L,center,val("n2"),zp);
+        const i1=val("i1"),i2=val("i2");
+        return V(...a.map((v,j)=>i1*v+i2*b[j]));
+    }
     const b1 =
         interpolateField(table1,x);
 
@@ -1753,6 +1844,9 @@ const momentArrow =
     );
 
 scene.add(momentArrow);
+const localFieldArrow=new THREE.ArrowHelper(V(0,0,1),V(0,AXIS_HEIGHT,0),2,0x36d8ad,.4,.25);
+const torqueArrow=new THREE.ArrowHelper(V(0,-1,0),V(0,AXIS_HEIGHT,0),2,0xd982ff,.4,.25);
+scene.add(localFieldArrow,torqueArrow);
 
 
 // ======================================================
@@ -1761,7 +1855,9 @@ scene.add(momentArrow);
 
 function calculateMechanics() {
 
-    const B = fieldAt(position);
+    const centerline=routePoint(position);
+    const tangent=routeTangent(position);
+    const B=fieldAt(centerline.x,centerline.z);
 
     let centralCurrent =
         val("ic")/1000;
@@ -1785,8 +1881,7 @@ function calculateMechanics() {
 
     // Momento inicialmente orientado sobre el eje X.
 
-    const moment =
-        V(m,0,0);
+    const moment=tangent.clone().multiplyScalar(m);
 
     // Torque magnético vectorial.
 
@@ -1817,6 +1912,9 @@ function calculateMechanics() {
     return {
 
         B,
+        tangent,
+        centerline,
+        valid:[B.x,B.y,B.z].every(Number.isFinite),
 
         m,
 
@@ -1876,15 +1974,8 @@ class CatheterCurve extends THREE.Curve {
 
         );
 
-        return target.set(
-
-            x,
-
-            AXIS_HEIGHT,
-
-            this.deflection*s*s
-
-        );
+        const p=routePoint(x),n=routeTangent(x);
+        return target.set(p.x-n.z*this.deflection*s*s,AXIS_HEIGHT,p.z+n.x*this.deflection*s*s);
 
     }
 
@@ -1895,7 +1986,7 @@ let catheterMesh = null;
 function updateCatheter(physics,dt) {
 
     const requestedVisual =
-        physics.delta*
+        (physics.valid?physics.delta:0)*
         100*
         val("visualScale");
 
@@ -1912,10 +2003,7 @@ function updateCatheter(physics,dt) {
 
     );
 
-    visualDelta +=
-
-        (target-visualDelta)*
-        (1-Math.exp(-dt/0.18));
+    visualDelta += (target-visualDelta)*(dt>0?1-Math.exp(-dt/0.18):1);
 
     if(catheterMesh) {
 
@@ -1947,69 +2035,24 @@ function updateCatheter(physics,dt) {
 
     );
 
-    microcoil.position.set(
-
-        position,
-
-        AXIS_HEIGHT,
-
-        visualDelta
-
-    );
-
-    const visualAngle = Math.atan2(
-
-        2*visualDelta,
-
-        val("free")
-
-    );
-
-    microcoil.rotation.y =
-        -visualAngle;
-
-    microLabel.position.set(
-
-        position,
-
-        AXIS_HEIGHT+2.5,
-
-        visualDelta
-
-    );
-
-    momentArrow.position.copy(
-
-        microcoil.position
-
-    );
-
-    momentArrow.visible =
-        Math.abs(physics.m)>1e-12;
-
-    if(momentArrow.visible) {
-
-        // El vector se dibuja según la orientación
-        // física estimada, no la ampliación gráfica.
-
-        const sign =
-            Math.sign(physics.m);
-
-        momentArrow.setDirection(
-
-            V(
-
-                sign*Math.cos(physics.phi),
-
-                0,
-
-                sign*Math.sin(physics.phi)
-
-            ).normalize()
-
-        );
-
+    const tangent=physics.tangent;
+    const tip=physics.centerline.clone().add(V(-tangent.z,0,tangent.x).multiplyScalar(visualDelta));
+    microcoil.position.copy(tip);
+    const baseAngle=Math.atan2(tangent.z,tangent.x);
+    microcoil.rotation.y=-(baseAngle+Math.atan2(2*visualDelta,val("free")));
+    microLabel.position.copy(tip).add(V(0,2.5,0));
+    momentArrow.position.copy(tip);
+    momentArrow.visible=physics.valid&&Math.abs(physics.m)>1e-12;
+    if(momentArrow.visible){
+        // Orientación de referencia usada en el cálculo de torque.
+        momentArrow.setDirection(physics.moment.clone().normalize());
     }
+    localFieldArrow.position.copy(tip);
+    localFieldArrow.visible=$("showField").checked&&physics.valid&&physics.B.length()>1e-10;
+    if(localFieldArrow.visible)localFieldArrow.setDirection(physics.B.clone().normalize());
+    torqueArrow.position.copy(tip);
+    torqueArrow.visible=physics.valid&&physics.torque.length()>1e-14;
+    if(torqueArrow.visible)torqueArrow.setDirection(physics.torque.clone().normalize());
 
     return requestedVisual;
 
@@ -2133,22 +2176,22 @@ function updateParticles(flow,dt) {
     const yReference =
         V(0,1,0);
 
-    for(const particle of particles) {
-
-        const u = (
-
-            flowPhase+
-            particle.offset
-
-        )%1;
-
-        const point =
-            flowPath.getPointAt(u);
-
-        const tangent =
-
-            flowPath.getTangentAt(u)
-                .normalize();
+    for(let j=0;j<particles.length;j++){
+        const particle=particles[j];
+        let path=flowPath,u;
+        if(bifurcationEnabled&&branchLoops.length===2){
+            const loop=branchLoops[j%2];
+            path=loop.path;
+            if(!Number.isFinite(particle.branchDistance))particle.branchDistance=particle.offset*loop.length;
+            const split=particle.branchDistance>=loop.splitStart&&particle.branchDistance<loop.splitEnd;
+            // Conservación ideal Q=Q1+Q2; ambas ramas de igual sección.
+            particle.branchDistance=(particle.branchDistance+flow.velocity*100*dt*(split?.5:1))%loop.length;
+            u=particle.branchDistance/loop.length;
+        }else{
+            u=(flowPhase+particle.offset)%1;
+        }
+        const point=path.getPointAt(u);
+        const tangent=path.getTangentAt(u).normalize();
 
         const reference =
             Math.abs(
@@ -2440,6 +2483,20 @@ function updateMetrics(
             .toFixed(2)+" cm";
 
     let warning="";
+    if(!mechanics.valid){
+        for(const id of ["B","torque","delta","angle"])$(id).textContent="Fuera del modelo";
+        warning+="Punto cercano al bobinado: campo filamentario no válido. ";
+    }
+    if(bifurcationEnabled){
+        const side=mechanics.bendingTorque>1e-14?"+Z":mechanics.bendingTorque< -1e-14?"−Z":"indeterminado";
+        const theta=mechanics.valid&&mechanics.B.length()>1e-10&&Math.abs(mechanics.m)>1e-12?
+            Math.acos(clamp(mechanics.moment.dot(mechanics.B)/(Math.abs(mechanics.m)*mechanics.B.length()),-1,1))*180/Math.PI:null;
+        $("branchInfo").textContent=(branchMessage?branchMessage+" · ":"")+"Rama: "+(branchSign>0?"+Z":"−Z")+
+            " · Ángulo m–B: "+(theta===null?"—":theta.toFixed(2)+"°")+
+            " · Flexión local: "+(mechanics.valid?side:"—")+
+            " · Q por rama (ideal): "+(flow.Q/2).toFixed(2)+" L/min";
+        warning+="Bifurcación ideal: reparto Q/2 en ramas iguales, sin CFD ni contacto. La trayectoria se impone; no se resuelve navegación dinámica. ";
+    }
 
     if(Math.abs(requestedVisual)>0.72) {
 
@@ -2490,6 +2547,15 @@ function updateMetrics(
     lastResults = {
 
         time_s: time,
+        bifurcation: bifurcationEnabled?1:0,
+        branch_sign: bifurcationEnabled?branchSign:0,
+        branch_angle_deg: bifurcationEnabled?branchAngle:0,
+        local_x_cm: mechanics.centerline.x,
+        local_z_cm: mechanics.centerline.z,
+        tangent_x: mechanics.tangent.x,
+        tangent_z: mechanics.tangent.z,
+        field_valid: mechanics.valid?1:0,
+        branch_flow_L_min: bifurcationEnabled?flow.Q/2:0,
 
         N1: val("n1"),
 
@@ -2669,7 +2735,7 @@ $("auto").onclick=()=>{
 
 function changePosition(x) {
 
-    const previous=position;
+    const previous=routePoint(position);
 
     position=clamp(x,-20,25);
 
@@ -2677,16 +2743,39 @@ function changePosition(x) {
 
     if($("follow").checked) {
 
-        const dx=position-previous;
-
-        camera.position.x+=dx;
-
-        orbit.target.x+=dx;
+        const shift=routePoint(position).sub(previous);
+        camera.position.add(shift);
+        orbit.target.add(shift);
 
     }
 
 }
 
+$("bifurcationToggle").onclick=()=>{
+    setAutomatic(false);$("follow").checked=false;setBifurcation(!bifurcationEnabled);
+};
+$("branchAngle").oninput=()=>{
+    branchAngle=val("branchAngle");$("branchAngleOut").textContent=branchAngle+"°";
+    $("follow").checked=false;branchMessage="";rebuildBranches();
+};
+$("branchChoice").onchange=()=>{
+    setAutomatic(false);$("follow").checked=false;branchSign=Number($("branchChoice").value);
+    branchMessage="";visualDelta=0;
+};
+$("branchByTorque").onclick=()=>{
+    setAutomatic(false);$("follow").checked=false;
+    if(magneticDirty)rebuildField();
+    changePosition(0);
+    const physics=calculateMechanics();
+    if(!physics.valid||Math.abs(physics.bendingTorque)<1e-14){
+        branchMessage="Torque nulo o no válido en la unión; sin sugerencia";
+        return;
+    }
+    branchSign=Math.sign(physics.bendingTorque);
+    $("branchChoice").value=String(branchSign);
+    branchMessage="Rama sugerida por torque en la unión";
+    visualDelta=0;
+};
 $("position").oninput=()=>{
 
     setAutomatic(false);
@@ -2766,25 +2855,9 @@ $("overview").onclick=overviewCamera;
 
 $("focus").onclick=()=>{
 
-    camera.position.set(
-
-        position+2,
-
-        AXIS_HEIGHT+2,
-
-        4
-
-    );
-
-    orbit.target.set(
-
-        position,
-
-        AXIS_HEIGHT,
-
-        visualDelta
-
-    );
+    const tip=routePoint(position);
+    camera.position.copy(tip).add(V(2,2,4));
+    orbit.target.copy(tip);
 
     $("follow").checked=true;
 
@@ -2846,7 +2919,9 @@ $("reset").onclick=()=>{
     }
 
     time=0;
-
+    branchSign=1;branchAngle=30;
+    $("branchChoice").value="1";$("branchAngle").value="30";$("branchAngleOut").textContent="30°";
+    setBifurcation(false);
     position=0;
 
     flowPhase=0;
